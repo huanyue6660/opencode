@@ -217,4 +217,31 @@ describe("Config.Patch", () => {
 
     expect(() => decode({ agents: { title: { model: "not-a-model-ref" } } })).toThrow()
   })
+
+  test("accepts custom provider additions", () => {
+    const decode = Schema.decodeUnknownSync(Config.Patch)
+    const encode = Schema.encodeSync(Config.Patch)
+    const patch = decode({
+      providers: {
+        acme: {
+          name: "Acme",
+          package: "@opencode/ai/providers/openai-compatible",
+          settings: { baseURL: "https://llm.acme.example/v1" },
+          models: { "qwen3-coder": { name: "Qwen 3 Coder" } },
+        },
+      },
+    })
+
+    expect(encode(patch)).toEqual({
+      providers: {
+        acme: {
+          name: "Acme",
+          package: "@opencode/ai/providers/openai-compatible",
+          settings: { baseURL: "https://llm.acme.example/v1" },
+          models: { "qwen3-coder": { name: "Qwen 3 Coder" } },
+        },
+      },
+    })
+    expect(() => decode({ providers: { acme: { settings: { baseURL: 1 } } } })).toThrow()
+  })
 })

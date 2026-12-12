@@ -78,6 +78,8 @@ OpenCode 支持通过 Google AI Ultra 套餐或 Gemini API 密钥使用 Google �
 
 ## 自定义
 
+在 TUI 中运行 `/connect` 并选择 **Custom provider**，即可添加兼容 OpenAI 或兼容 Anthropic 的端点。该流程会询问提供商 ID、端点、API Key 和第一个模型。API Key 会保存为凭据，而不是写入 `opencode.jsonc`；`headers`、`body`、`variants` 和 `compatibility` 等高级字段仍需在配置文件中设置。
+
 如果某个提供商的 API 不在目录中，可以自行添加。下面这个兼容 OpenAI 的示例同时定义了凭据、运行时包、端点和第一个模型。
 
 ```jsonc title="opencode.jsonc"

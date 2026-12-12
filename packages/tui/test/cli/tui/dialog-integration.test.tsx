@@ -14,7 +14,7 @@ import { ThemeProvider } from "../../../src/context/theme"
 import { DialogProvider, useDialog } from "../../../src/ui/dialog"
 import { Toast, ToastProvider } from "../../../src/ui/toast"
 import { emptyThemeSource } from "../../fixture/fixture"
-import { createApi, createEventStream, createFetch, json } from "../../fixture/tui-client"
+import { createApi, createEventStream, createFetch, json, type FetchHandler } from "../../fixture/tui-client"
 import { TestTuiContexts } from "../../fixture/tui-environment"
 import { createTuiResolvedConfig } from "../../fixture/tui-runtime"
 
@@ -319,6 +319,101 @@ test("search matches integrations by ID as well as name", async () => {
   expect(frame).toContain("Google AI Ultra plan")
 })
 
+test("adds a custom provider from the connect menu and stores its key as a credential", async () => {
+  const requests: Array<{ method: string; path: string; body?: unknown }> = []
+  let added = false
+  const fixture = await renderMenu(undefined, async (url, request) => {
+    const directory = decodeURIComponent(request.headers.get("x-opencode-directory") ?? process.cwd())
+    const location = { directory, project: { id: "proj_test", directory, canonical: directory } }
+    if (url.pathname === "/api/integration")
+      return json({
+        location,
+        data: [
+          { id: "openai", name: "OpenAI", methods: [{ type: "key", label: "API key" }], connections: [] },
+          ...(added
+            ? [
+                {
+                  id: "acme",
+                  name: "Acme",
+                  methods: [{ type: "key", label: "Manually enter API Key" }],
+                  connections: [],
+                },
+              ]
+            : []),
+        ],
+      })
+    if (request.method === "PATCH" && url.pathname === "/api/experimental/config") {
+      requests.push({ method: request.method, path: url.pathname, body: await request.json() })
+      added = true
+      return new Response(null, { status: 204 })
+    }
+    if (request.method === "POST" && url.pathname === "/api/integration/acme/connect/key") {
+      requests.push({ method: request.method, path: url.pathname, body: await request.json() })
+      return new Response(null, { status: 204 })
+    }
+    if (url.pathname === "/api/model") return json({ location, data: [] })
+    if (url.pathname === "/api/provider") return json({ location, data: [] })
+  })
+  const app = fixture.app
+
+  try {
+    await app.waitFor(
+      () =>
+        app.renderer.currentFocusedRenderable instanceof InputRenderable &&
+        app.captureCharFrame().includes("Custom provider"),
+    )
+    await app.mockInput.typeText("custom")
+    await app.waitFor(() => !app.captureCharFrame().includes("OpenAI"))
+    app.mockInput.pressEnter()
+
+    const answer = async (label: string, value: string) => {
+      await app.waitFor(
+        () => app.renderer.currentFocusedEditor instanceof TextareaRenderable && app.captureCharFrame().includes(label),
+      )
+      await app.mockInput.typeText(value)
+      app.mockInput.pressEnter()
+    }
+
+    await answer("Provider ID", "acme")
+    await answer("Display name", "Acme")
+    await app.waitFor(
+      () =>
+        app.renderer.currentFocusedRenderable instanceof InputRenderable &&
+        app.captureCharFrame().includes("API compatibility"),
+    )
+    app.mockInput.pressEnter()
+    await answer("Base URL", "https://llm.acme.example/v1")
+    await answer("API key", "sk-test")
+    await answer("Model ID", "qwen3-coder")
+    await answer("Model name", "Qwen 3 Coder")
+
+    await app.waitFor(() => requests.length === 2)
+    expect(requests).toEqual([
+      {
+        method: "PATCH",
+        path: "/api/experimental/config",
+        body: {
+          providers: {
+            acme: {
+              name: "Acme",
+              package: "@opencode/ai/providers/openai-compatible",
+              settings: { baseURL: "https://llm.acme.example/v1" },
+              models: { "qwen3-coder": { name: "Qwen 3 Coder" } },
+            },
+          },
+        },
+      },
+      {
+        method: "POST",
+        path: "/api/integration/acme/connect/key",
+        body: { key: "sk-test", label: "Acme API key" },
+      },
+    ])
+  } finally {
+    app.renderer.destroy()
+  }
+})
+
 test("lists Claude Agent's account and sign-in under Anthropic", async () => {
   await using fixture = await renderMenu()
   await fixture.app.waitForFrame(
@@ -343,8 +438,10 @@ test("lists Claude Agent's account and sign-in under Anthropic", async () => {
   expect(methods).toMatch(/Claude Agent[\s\S]*API key/)
 })
 
-async function renderMenu(integrationID?: string) {
+async function renderMenu(integrationID?: string, override?: FetchHandler) {
   const calls = createFetch(async (url, request) => {
+    const handled = await override?.(url, request)
+    if (handled) return handled
     if (url.pathname !== "/api/integration") return undefined
     const directory = decodeURIComponent(request.headers.get("x-opencode-directory") ?? process.cwd())
     return json({
@@ -786,7 +883,9 @@ test("needs 19 rows at 60 columns to show the field and submit", async () => {
   expect(frame).toMatch(/submit/i)
 
   await using short = await renderOAuth({ paste: true, notice: GOOGLE_NOTICE, newDesigns: true, width: 60, height: 18 })
-  const clipped = await short.app.waitForFrame((frame) => frame.includes("Redirect URL") && frame.includes("human review"))
+  const clipped = await short.app.waitForFrame(
+    (frame) => frame.includes("Redirect URL") && frame.includes("human review"),
+  )
   expect(clipped).not.toMatch(/submit/i)
 })
 

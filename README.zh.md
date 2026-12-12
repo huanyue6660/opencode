@@ -96,6 +96,24 @@ OpenCode 内置两种 Agent，可用 `Tab` 键快速切换：
 
 了解更多 [Agents](https://opencode.ai/docs/agents) 相关信息。
 
+### 自定义 Provider
+
+从源码运行本仓库的 TUI：
+
+```bash
+bun install
+bun dev
+```
+
+然后连接目录中没有的端点：
+
+1. 输入 `/connect` 并选择 `Custom provider`。
+2. 选择 API 兼容性：OpenAI-compatible、OpenAI-compatible (Responses API) 或 Anthropic-compatible。
+3. 填写提供商 ID、显示名称、Base URL、API Key，以及第一个模型的 ID 和显示名称。
+4. 保存后会打开模型选择器；之后也可以运行 `/models` 切换模型。
+
+API Key 会保存为 OpenCode 凭据，不会写入配置文件。`headers`、`body`、`variants`、`compatibility` 等高级 provider/model 字段仍可在 `opencode.jsonc` 中设置。
+
 ### 文档
 
 更多配置说明请查看我们的 [**官方文档**](https://opencode.ai/docs)。

@@ -22181,6 +22181,16 @@
               "additionalProperties": false
             }
           },
+          "providers": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string",
+              "minLength": 1
+            },
+            "additionalProperties": {
+              "$ref": "#/components/schemas/Config.Provider.Patch"
+            }
+          },
           "experimental": {
             "type": "object",
             "properties": {
@@ -22221,6 +22231,43 @@
           }
         },
         "required": ["package"],
+        "additionalProperties": false
+      },
+      "Config.Provider.Patch": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "package": {
+            "type": "string"
+          },
+          "settings": {
+            "type": "object",
+            "properties": {
+              "baseURL": {
+                "type": "string"
+              }
+            },
+            "additionalProperties": false
+          },
+          "models": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string",
+              "minLength": 1
+            },
+            "additionalProperties": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string"
+                }
+              },
+              "additionalProperties": false
+            }
+          }
+        },
         "additionalProperties": false
       },
       "Config.Provider.Settings": {

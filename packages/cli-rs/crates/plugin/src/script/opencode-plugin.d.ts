@@ -1615,6 +1615,17 @@ declare module "opencode:plugin" {
     models?: Record<string, ConfigModelEncoded>
   }
 
+  export type ConfigProviderPatch = {
+    name?: string
+    package?: string
+    settings?: {
+      baseURL?: string
+    }
+    models?: Record<string, {
+      name?: string
+    }>
+  }
+
   export type ConfigProviderSettings = Record<string, unknown>
 
   export type ConfigReferenceGitEncoded = {
@@ -5011,6 +5022,7 @@ declare module "opencode:plugin" {
           agents?: Record<string, {
             model?: ConfigModelShort | null
           }>
+          providers?: Record<string, ConfigProviderPatch>
           experimental?: {
             mcp_apps?: boolean | null
             env_secrets?: boolean | null

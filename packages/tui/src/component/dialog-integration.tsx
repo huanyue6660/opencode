@@ -59,6 +59,15 @@ const INTEGRATION_PRIORITY: Record<string, number> = {
   google: 7,
 }
 
+const CUSTOM_PROVIDER_PACKAGES = [
+  { label: "OpenAI-compatible", value: "@opencode/ai/providers/openai-compatible" },
+  { label: "OpenAI-compatible (Responses API)", value: "@opencode/ai/providers/openai-compatible/responses" },
+  { label: "Anthropic-compatible", value: "@opencode/ai/providers/anthropic-compatible" },
+]
+
+const PROVIDER_ID_PATTERN = "^[^/#\\s]+$"
+const MODEL_ID_PATTERN = "^[^#\\s]+$"
+
 // Claude Agent is its own integration and provider. Anthropic's row offers its sign-in and lists its account, since
 // that is where people look for a Claude subscription.
 const LISTED_UNDER: Record<string, string> = { "claude-agent": "anthropic" }
@@ -152,33 +161,47 @@ export function DialogIntegration(
   })
 
   const options = createMemo(() => {
-    return integrations().map((integration) => {
-      const members = integrationMembers(integration, list())
-      const choices = connectChoices(members)
-      const credentials = members.flatMap(credentialConnections)
-      const connections = members.flatMap((member) => member.connections)
-      let category = "Services"
-      if (integration.id in INTEGRATION_PRIORITY) category = "Popular"
-      const status = members.map((member) => member.connections[0]?.status).find((status) => status !== undefined)
-      return {
-        title: integration.name,
-        value: integration.id,
-        // Matches the ID too, so "google" finds the Google integration that shows as "Gemini API key", and what is
-        // listed under the row, so "claude" finds Anthropic.
-        searchText: [integration.id, ...members.slice(1).flatMap((member) => [member.id, member.name])].join(" "),
-        description: choices.length === 0 ? "Environment only" : undefined,
-        footer: status ? "Sign in required →" : connectionSummary({ connections }) || undefined,
-        footerColor: status ? theme.text.feedback.warning.base : undefined,
-        category,
-        disabled: choices.length === 0 && credentials.length === 0,
-        gutter:
-          connections.length > 0 && !status ? () => <text fg={theme.text.feedback.success.base}>✓</text> : undefined,
-        onSelect: () => {
-          if (credentials.length) return manageConnections(members, choices, location, dialog, props.onConnected)
-          return selectMethod(integration, choices, location, dialog, props.onConnected)
-        },
-      }
-    })
+    return [
+      ...integrations().map((integration) => {
+        const members = integrationMembers(integration, list())
+        const choices = connectChoices(members)
+        const credentials = members.flatMap(credentialConnections)
+        const connections = members.flatMap((member) => member.connections)
+        let category = "Services"
+        if (integration.id in INTEGRATION_PRIORITY) category = "Popular"
+        const status = members.map((member) => member.connections[0]?.status).find((status) => status !== undefined)
+        return {
+          title: integration.name,
+          value: integration.id,
+          // Matches the ID too, so "google" finds the Google integration that shows as "Gemini API key", and what is
+          // listed under the row, so "claude" finds Anthropic.
+          searchText: [integration.id, ...members.slice(1).flatMap((member) => [member.id, member.name])].join(" "),
+          description: choices.length === 0 ? "Environment only" : undefined,
+          footer: status ? "Sign in required →" : connectionSummary({ connections }) || undefined,
+          footerColor: status ? theme.text.feedback.warning.base : undefined,
+          category,
+          disabled: choices.length === 0 && credentials.length === 0,
+          gutter:
+            connections.length > 0 && !status ? () => <text fg={theme.text.feedback.success.base}>✓</text> : undefined,
+          onSelect: () => {
+            if (credentials.length) return manageConnections(members, choices, location, dialog, props.onConnected)
+            return selectMethod(integration, choices, location, dialog, props.onConnected)
+          },
+        }
+      }),
+      ...(props.integrationID === undefined && !props.autoConnect
+        ? [
+            {
+              title: "Custom provider",
+              value: "custom-provider",
+              searchText: "custom provider openai compatible anthropic endpoint",
+              description: "Connect a custom endpoint",
+              category: "Services",
+              onSelect: () => void beginCustomProvider(location, dialog, props.onConnected),
+            },
+          ]
+        : []),
+    ]
   })
 
   return (
@@ -468,6 +491,158 @@ async function beginKey(
       onConnected={onConnected}
     />
   ))
+}
+
+type CustomProviderInput = {
+  id: string
+  name: string
+  package: string
+  baseURL: string
+  key?: string
+  modelID: string
+  modelName?: string
+}
+
+async function beginCustomProvider(
+  location: LocationRef,
+  dialog: ReturnType<typeof useDialog>,
+  onConnected?: OnIntegrationConnected,
+) {
+  const fields: FormFields = [
+    {
+      key: "id",
+      title: "Provider ID",
+      type: "string",
+      required: true,
+      pattern: PROVIDER_ID_PATTERN,
+      placeholder: "acme",
+      description: "Used in model references, for example acme/qwen3-coder.",
+    },
+    { key: "name", title: "Display name", type: "string", required: true, placeholder: "Acme" },
+    {
+      key: "package",
+      title: "API compatibility",
+      type: "string",
+      required: true,
+      options: CUSTOM_PROVIDER_PACKAGES,
+      default: CUSTOM_PROVIDER_PACKAGES[0].value,
+    },
+    {
+      key: "baseURL",
+      title: "Base URL",
+      type: "string",
+      required: true,
+      format: "uri",
+      placeholder: "https://api.example.com/v1",
+    },
+    {
+      key: "key",
+      title: "API key",
+      type: "string",
+      placeholder: "sk-...",
+      description: "Stored as a credential instead of in the config file. Leave empty for a keyless endpoint.",
+    },
+    {
+      key: "modelID",
+      title: "Model ID",
+      type: "string",
+      required: true,
+      pattern: MODEL_ID_PATTERN,
+      placeholder: "qwen3-coder",
+    },
+    {
+      key: "modelName",
+      title: "Model name",
+      type: "string",
+      placeholder: "Qwen 3 Coder",
+      description: "Optional. The model ID is used when this is empty.",
+    },
+  ]
+  const answer = await formAnswer(dialog, "Connect a custom provider", fields)
+  if (answer === null) return
+  const id = answeredText(answer, "id")
+  const name = answeredText(answer, "name")
+  const packageName = answeredText(answer, "package")
+  const baseURL = answeredText(answer, "baseURL")
+  const modelID = answeredText(answer, "modelID")
+  if (!id || !name || !packageName || !baseURL || !modelID) return
+  dialog.replace(() => (
+    <CustomProviderStarting
+      provider={{
+        id,
+        name,
+        package: packageName,
+        baseURL,
+        key: answeredText(answer, "key"),
+        modelID,
+        modelName: answeredText(answer, "modelName"),
+      }}
+      location={location}
+      onConnected={onConnected}
+    />
+  ))
+}
+
+function CustomProviderStarting(props: {
+  provider: CustomProviderInput
+  location: LocationRef
+  onConnected?: OnIntegrationConnected
+}) {
+  const data = useData()
+  const dialog = useDialog()
+  const client = useClient()
+  const toast = useToast()
+
+  onMount(() => {
+    void (async () => {
+      await client.api.experimental.config.update({
+        providers: {
+          [props.provider.id]: {
+            name: props.provider.name,
+            package: props.provider.package,
+            settings: { baseURL: props.provider.baseURL },
+            models: {
+              [props.provider.modelID]: props.provider.modelName ? { name: props.provider.modelName } : {},
+            },
+          },
+        },
+      })
+      data.location.config.invalidate(props.location)
+      data.location.integration.invalidate(props.location)
+      data.location.model.invalidate(props.location)
+      data.location.provider.invalidate(props.location)
+      await data.location.config.sync(props.location)
+      const integration = await waitForIntegration(data, props.location, props.provider.id)
+      if (!integration)
+        throw new Error(
+          `Saved ${props.provider.name}, but its provider is not available. Check the package and the server logs.`,
+        )
+      if (props.provider.key)
+        await client.api.integration.connect.key({
+          integrationID: props.provider.id,
+          location: locationQuery(props.location),
+          key: props.provider.key,
+          label: `${props.provider.name} API key`,
+        })
+      await connected(integration, props.location, data, dialog, toast, props.onConnected)
+    })().catch((cause) => {
+      toast.show({ variant: "error", message: errorMessage(cause) })
+      dialog.clear()
+    })
+  })
+
+  return <OAuthView title="Custom provider" message="Saving provider and connecting…" />
+}
+
+async function waitForIntegration(data: ReturnType<typeof useData>, location: LocationRef, integrationID: string) {
+  for (let attempt = 0; attempt < 50; attempt++) {
+    data.location.integration.invalidate(location)
+    await data.location.integration.sync(location)
+    const integration = data.location.integration.list(location)?.find((item) => item.id === integrationID)
+    if (integration) return integration
+    await Bun.sleep(100)
+  }
+  return undefined
 }
 
 function CommandStarting(props: {
@@ -872,9 +1047,7 @@ function OAuthAuto(props: {
         description={() => (
           <box gap={1}>
             <text fg={theme.text.muted}>{props.attempt.instructions}</text>
-            <Show when={props.attempt.notice}>
-              {(notice) => <text fg={theme.text.muted}>{notice()}</text>}
-            </Show>
+            <Show when={props.attempt.notice}>{(notice) => <text fg={theme.text.muted}>{notice()}</text>}</Show>
             <LinkRows url={props.attempt.url} />
             <text fg={theme.text.muted}>
               Waiting for authorization… Press enter to open the link. If the browser can't reach this machine, paste
@@ -936,9 +1109,7 @@ function OAuthCode(props: {
       description={() => (
         <box gap={1}>
           <text fg={theme.text.muted}>{props.attempt.instructions}</text>
-          <Show when={props.attempt.notice}>
-            {(notice) => <text fg={theme.text.muted}>{notice()}</text>}
-          </Show>
+          <Show when={props.attempt.notice}>{(notice) => <text fg={theme.text.muted}>{notice()}</text>}</Show>
           <LinkRows url={props.attempt.url} />
           <Show when={error()}>{(value) => <text fg={theme.text.feedback.error.base}>{value()}</text>}</Show>
         </box>
@@ -995,9 +1166,7 @@ function OAuthView(props: {
               <Show when={props.instructions}>
                 {(instructions) => <text fg={theme.text.muted}>{instructions()}</text>}
               </Show>
-              <Show when={props.notice}>
-                {(notice) => <text fg={theme.text.muted}>{notice()}</text>}
-              </Show>
+              <Show when={props.notice}>{(notice) => <text fg={theme.text.muted}>{notice()}</text>}</Show>
             </box>
           )}
         </Show>
@@ -1016,6 +1185,11 @@ async function formAnswer(dialog: ReturnType<typeof useDialog>, title: string, f
     if (value !== undefined) answer[field.key] = value
   }
   return answer
+}
+
+function answeredText(answer: FormAnswer, key: string) {
+  const value = answer[key]
+  return typeof value === "string" ? value.trim() || undefined : undefined
 }
 
 function active(field: FormField, answer: FormAnswer) {

@@ -14764,6 +14764,30 @@ pub struct ExperimentalConfigUpdateInputAgentsValue {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct ConfigProviderPatchSettings {
+    #[serde(rename = "baseURL", default, skip_serializing_if = "Option::is_none")]
+    pub base_url: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct ConfigProviderPatchModelsValue {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct ConfigProviderPatch {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub package: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub settings: Option<ConfigProviderPatchSettings>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub models: Option<IndexMap<String, ConfigProviderPatchModelsValue>>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 pub struct ExperimentalConfigUpdateInputExperimental {
     #[serde(default, deserialize_with = "crate::de::double_option", skip_serializing_if = "Option::is_none")]
     pub mcp_apps: Option<Option<bool>>,
@@ -14776,6 +14800,7 @@ pub struct ExperimentalConfigUpdateInputExperimental {
 pub struct ExperimentalConfigUpdateInput {
     pub shell: Option<Option<String>>,
     pub agents: Option<IndexMap<String, ExperimentalConfigUpdateInputAgentsValue>>,
+    pub providers: Option<IndexMap<String, ConfigProviderPatch>>,
     pub experimental: Option<ExperimentalConfigUpdateInputExperimental>,
 }
 

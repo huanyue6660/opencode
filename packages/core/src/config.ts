@@ -649,8 +649,39 @@ function applyPatch(text: string, patch: Patch) {
     patch.experimental?.mcp_apps === undefined
       ? withAgents
       : editConfigJson(withAgents, ["experimental", "mcp_apps"], patch.experimental.mcp_apps ?? undefined)
-  if (patch.experimental?.env_secrets === undefined) return withMcpApps
-  return editConfigJson(withMcpApps, ["experimental", "env_secrets"], patch.experimental.env_secrets ?? undefined)
+  const withEnvSecrets =
+    patch.experimental?.env_secrets === undefined
+      ? withMcpApps
+      : editConfigJson(withMcpApps, ["experimental", "env_secrets"], patch.experimental.env_secrets ?? undefined)
+  return Object.entries(patch.providers ?? {}).reduce(
+    (current, [id, provider]) => applyProviderPatch(current, id, provider),
+    withEnvSecrets,
+  )
+}
+
+function applyProviderPatch(text: string, id: string, patch: NonNullable<Patch["providers"]>[string]) {
+  const withName = patch.name === undefined ? text : editConfigJson(text, ["providers", id, "name"], patch.name)
+  const withPackage =
+    patch.package === undefined ? withName : editConfigJson(withName, ["providers", id, "package"], patch.package)
+  const withBaseURL =
+    patch.settings?.baseURL === undefined
+      ? withPackage
+      : editConfigJson(withPackage, ["providers", id, "settings", "baseURL"], patch.settings.baseURL)
+  return Object.entries(patch.models ?? {}).reduce((current, [modelID, model]) => {
+    if (model.name !== undefined)
+      return editConfigJson(current, ["providers", id, "models", modelID, "name"], model.name)
+    return providerModel(current, id, modelID)
+      ? current
+      : editConfigJson(current, ["providers", id, "models", modelID], {})
+  }, withBaseURL)
+}
+
+function providerModel(text: string, providerID: string, modelID: string) {
+  const parsed: unknown = parse(text, [], { allowTrailingComma: true })
+  const providers = ownRecord(parsed, "providers")
+  const provider = providers && ownRecord(providers, providerID)
+  const models = provider && ownRecord(provider, "models")
+  return models && ownRecord(models, modelID)
 }
 
 function applyAgentModelPatch(text: string, id: string, model: string | null) {

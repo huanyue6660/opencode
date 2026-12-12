@@ -91,6 +91,11 @@ data terms. [Learn more](https://ai.dev/connect) about using your plan in other 
 
 ## Custom
 
+Run `/connect` and choose **Custom provider** to add an OpenAI-compatible or Anthropic-compatible endpoint from the
+TUI. The flow asks for the provider ID, endpoint, API key, and first model. The key is stored as a credential rather
+than in `opencode.jsonc`; advanced fields such as `headers`, `body`, `variants`, and `compatibility` remain in the
+config file.
+
 Add a provider when its API is not already in the catalog. This OpenAI-compatible example defines the credential,
 runtime package, endpoint, and first model together.
 

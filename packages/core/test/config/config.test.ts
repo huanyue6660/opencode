@@ -1,6 +1,7 @@
 import path from "path"
 import fs from "fs/promises"
 import { describe, expect, test } from "bun:test"
+import { parse } from "jsonc-parser"
 import { Duration, Arbitrary, Clock, Context, Effect, Fiber, Layer, Logger, Schema, Stream, Tracer } from "effect"
 import { TestClock } from "effect/testing"
 import { Config } from "@opencode/core/config"
@@ -1955,6 +1956,56 @@ describe("Config", () => {
           }).pipe(Effect.provide(testLayer(tmp.path)))
         }),
       ),
+    ),
+  )
+
+  it.live("patches custom providers while preserving unrelated JSONC content", () =>
+    withTempDir((tmp) =>
+      Effect.gen(function* () {
+        const global = path.join(tmp.path, "global")
+        const project = path.join(tmp.path, "project")
+        const file = path.join(global, "opencode.jsonc")
+        yield* Effect.promise(async () => {
+          await fs.mkdir(global, { recursive: true })
+          await fs.mkdir(project, { recursive: true })
+          await fs.writeFile(
+            file,
+            `{
+  // keep this comment
+  "providers": {
+    "acme": {
+      "headers": { "X-Tenant": "engineering" },
+      "models": { "old": { "name": "Old" } }
+    }
+  }
+}
+`,
+          )
+        })
+
+        yield* Effect.gen(function* () {
+          const config = yield* Config.Service
+          yield* config.update!({
+            providers: {
+              acme: {
+                name: "Acme",
+                package: "@opencode/ai/providers/openai-compatible",
+                settings: { baseURL: "https://llm.acme.example/v1" },
+                models: { "qwen3-coder": { name: "Qwen 3 Coder" }, "unnamed-model": {} },
+              },
+            },
+          })
+          const text = yield* Effect.promise(() => fs.readFile(file, "utf8"))
+          const parsed = parse(text, [], { allowTrailingComma: true }) as {
+            providers: Record<string, { headers: unknown; models: Record<string, { name?: string }> }>
+          }
+          expect(text).toContain("// keep this comment")
+          expect(parsed.providers.acme?.headers).toEqual({ "X-Tenant": "engineering" })
+          expect(parsed.providers.acme?.models.old?.name).toBe("Old")
+          expect(parsed.providers.acme?.models["qwen3-coder"]?.name).toBe("Qwen 3 Coder")
+          expect(parsed.providers.acme?.models["unnamed-model"]).toEqual({})
+        }).pipe(Effect.provide(testLayer(project, global)))
+      }),
     ),
   )
 

@@ -129,9 +129,24 @@ const AgentPatch = Schema.Struct({
   model: Schema.NullOr(ConfigModel.Short).pipe(optional),
 })
 
+const ProviderPatch = Schema.Struct({
+  name: Schema.String.pipe(optional),
+  package: Schema.String.pipe(optional),
+  settings: Schema.Struct({
+    baseURL: Schema.String.pipe(optional),
+  }).pipe(optional),
+  models: Schema.Record(
+    Schema.NonEmptyString,
+    Schema.Struct({
+      name: Schema.String.pipe(optional),
+    }),
+  ).pipe(optional),
+}).annotate({ identifier: "Config.Provider.Patch" })
+
 export const Patch = Schema.Struct({
   shell: Schema.NullOr(Schema.String).pipe(optional),
   agents: Schema.Record(Schema.NonEmptyString, AgentPatch).pipe(optional),
+  providers: Schema.Record(Schema.NonEmptyString, ProviderPatch).pipe(optional),
   experimental: Schema.Struct({
     mcp_apps: Schema.NullOr(Schema.Boolean).pipe(optional),
     env_secrets: Schema.NullOr(Schema.Boolean).pipe(optional),

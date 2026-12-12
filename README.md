@@ -97,6 +97,25 @@ This is used internally and can be invoked using `@general` in messages.
 
 Learn more about [agents](https://opencode.ai/docs/agents).
 
+### Custom Providers
+
+To run this repository's TUI from source:
+
+```bash
+bun install
+bun dev
+```
+
+Then connect an endpoint that is not in the catalog:
+
+1. Run `/connect` and choose `Custom provider`.
+2. Choose the API compatibility: OpenAI-compatible, OpenAI-compatible (Responses API), or Anthropic-compatible.
+3. Enter the provider ID, display name, base URL, API key, and the first model ID and display name.
+4. After saving, pick the model from the model picker, or run `/models` later.
+
+The API key is stored as an OpenCode credential, not in the config file. Advanced provider and model fields such as
+`headers`, `body`, `variants`, and `compatibility` remain available in `opencode.jsonc`.
+
 ### Documentation
 
 For more info on how to configure OpenCode, [**head over to our docs**](https://opencode.ai/docs).
